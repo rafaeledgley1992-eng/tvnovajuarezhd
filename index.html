@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>TV Nova Juarez HD</title>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    user-select: none;
+  }
+
+  body {
+    background: #000;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+    font-family: 'Segoe UI', 'Roboto', system-ui, -apple-system, sans-serif;
+  }
+
+  /* Container principal */
+  .app {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    background: #000;
+  }
+
+  /* Header minimalista sem excessos */
+  .top-bar {
+    background: #0a0c12;
+    padding: 8px 16px;
+    text-align: center;
+    border-bottom: 2px solid #00a6ff;
+    flex-shrink: 0;
+  }
+
+  .top-bar h1 {
+    font-size: 1.4rem;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: 1px;
+    text-shadow: 0 0 4px #0088ff;
+  }
+
+  /* Área de vídeo com proporção 16:9 */
+  .video-area {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+    padding: 10px 16px;
+    min-height: 0;
+  }
+
+  .video-box {
+    position: relative;
+    width: 100%;
+    max-width: 1400px;
+    aspect-ratio: 16 / 9;
+    margin: 0 auto;
+    background: #000;
+    box-shadow: 0 0 0 2px rgba(0,150,255,0.3);
+  }
+
+  video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #000;
+    display: block;
+  }
+
+  /* Badge AO VIVO minimalista */
+  .live-badge {
+    position: absolute;
+    top: 12px;
+    left: 16px;
+    background: #e30813;
+    padding: 4px 14px;
+    border-radius: 30px;
+    font-weight: 700;
+    font-size: 0.75rem;
+    z-index: 10;
+    box-shadow: 0 0 6px rgba(255,0,0,0.5);
+  }
+
+  /* Status minimal (só para debug interno, quase invisível) */
+  .status {
+    position: absolute;
+    top: 12px;
+    right: 16px;
+    background: rgba(0,0,0,0.5);
+    backdrop-filter: blur(4px);
+    padding: 3px 10px;
+    border-radius: 30px;
+    font-size: 0.65rem;
+    color: #0f0;
+    font-family: monospace;
+    z-index: 10;
+    opacity: 0.7;
+    pointer-events: none;
+  }
+
+  /* Loader discreto */
+  .loader-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.8);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 30;
+    transition: 0.2s;
+  }
+
+  .spinner {
+    width: 44px;
+    height: 44px;
+    border: 4px solid #1e3a5f;
+    border-top: 4px solid #00a6ff;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    margin-bottom: 12px;
+  }
+
+  @keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+
+  .loader-text {
+    color: #eee;
+    font-size: 0.85rem;
+    letter-spacing: 1px;
+  }
+
+  .hidden {
+    display: none !important;
+  }
+
+  /* Rodapé com relógio transparente e miudinho - SEM BOTÕES */
+  .footer {
+    background: rgba(0, 0, 0, 0.3);
+    backdrop-filter: blur(8px);
+    text-align: center;
+    padding: 6px 12px;
+    font-size: 0.7rem;
+    color: rgba(255, 255, 255, 0.7);
+    border-top: 1px solid rgba(0, 166, 255, 0.2);
+    flex-shrink: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    font-weight: 400;
+    letter-spacing: 0.5px;
+  }
+
+  /* Relógio e data estilosos, transparentes */
+  .clock-widget {
+    display: flex;
+    gap: 12px;
+    align-items: baseline;
+    font-family: 'Segoe UI', monospace;
+  }
+
+  .time {
+    font-size: 0.75rem;
+    font-weight: 500;
+    background: rgba(0,0,0,0.4);
+    padding: 2px 8px;
+    border-radius: 20px;
+    letter-spacing: 1px;
+  }
+
+  .date {
+    font-size: 0.7rem;
+    background: rgba(0,0,0,0.4);
+    padding: 2px 8px;
+    border-radius: 20px;
+    transition: color 0.2s;
+  }
+
+  /* Classe para feriado - cor vermelha */
+  .holiday {
+    color: #ff3333 !important;
+    font-weight: 600;
+    text-shadow: 0 0 3px rgba(255,0,0,0.5);
+  }
+
+  /* Responsivo */
+  @media (max-width: 768px) {
+    .top-bar h1 { font-size: 1.1rem; }
+    .clock-widget { gap: 6px; }
+    .time { font-size: 0.65rem; padding: 2px 6px; }
+    .date { font-size: 0.6rem; padding: 2px 6px; }
+    .footer { padding: 4px 8px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top-bar">
+    <h1>TV NOVA JUAREZ HD</h1>
+  </div>
+
+  <div class="video-area">
+    <div class="video-box">
+      <video id="video" autoplay muted playsinline controlslist="nodownload"></video>
+      <div class="live-badge">🔴 AO VIVO</div>
+      <div class="status" id="statusMsg">ONLINE</div>
+      <div id="loaderPanel" class="loader-overlay">
+        <div class="spinner"></div>
+        <div class="loader-text">CARREGANDO</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rodapé apenas com relógio/data, sem botões -->
+  <div class="footer">
+    <div class="clock-widget">
+      <span class="time" id="clockTime">--:--:--</span>
+      <span class="date" id="clockDate">--/--/----</span>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function() {
+    // =================== CONFIGURAÇÃO DO STREAM ===================
+    const STREAM_URL = "https://stmv2.webtvninjas.com.br/tvnovajuarez/tvnovajuarez/playlist.m3u8";
+    
+    // Elementos DOM
+    const video = document.getElementById('video');
+    const loader = document.getElementById('loaderPanel');
+    const statusSpan = document.getElementById('statusMsg');
+    
+    let hls = null;
+    let streamActive = false;
+    let userPaused = false;  // Não usado para botões, mas para lógica interna
+    let reconnectTimer = null;
+    
+    // =================== FUNÇÕES DO PLAYER AUTOMÁTICO ===================
+    function setStatus(msg, isError) {
+      if (statusSpan) {
+        statusSpan.innerText = msg;
+        if (isError) statusSpan.style.color = "#ff8888";
+        else statusSpan.style.color = "#88ff88";
+      }
+    }
+    
+    function hideLoader() {
+      if (loader && !loader.classList.contains('hidden')) {
+        loader.classList.add('hidden');
+      }
+    }
+    
+    function showLoader(text) {
+      if (loader) {
+        loader.classList.remove('hidden');
+        const textEl = loader.querySelector('.loader-text');
+        if (textEl) textEl.innerText = text || "CARREGANDO...";
+      }
+    }
+    
+    function destroyHls() {
+      if (hls) {
+        try { hls.destroy(); } catch(e) {}
+        hls = null;
+      }
+    }
+    
+    // Inicialização do player - SEMPRE AUTO PLAY, SEM INTERAÇÃO
+    function initPlayer() {
+      destroyHls();
+      video.removeAttribute('src');
+      video.load();
+      streamActive = false;
+      setStatus("CONECTANDO");
+      showLoader("INICIANDO STREAM");
+      
+      // Suporte a HLS.js (maioria dos dispositivos)
+      if (Hls.isSupported()) {
+        const config = {
+          liveSyncDurationCount: 2,
+          maxBufferLength: 12,
+          enableWorker: true,
+          lowLatencyMode: true,
+          manifestLoadingTimeOut: 8000,
+          levelLoadingTimeOut: 6000,
+          startLevel: -1
+        };
+        
+        hls = new Hls(config);
+        hls.loadSource(STREAM_URL);
+        hls.attachMedia(video);
+        
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          setStatus("ONLINE");
+          // Força o play automaticamente (sem botão)
+          const playPromise = video.play();
+          if (playPromise !== undefined) {
+            playPromise.catch(() => {
+              video.muted = true;
+              video.play().catch(e => console.warn("auto play fallback"));
+            });
+          }
+          hideLoader();
+          streamActive = true;
+          userPaused = false;
+        });
+        
+        // Tratamento de erros - reconexão automática
+        hls.on(Hls.Events.ERROR, (event, data) => {
+          if (data.fatal) {
+            setStatus("ERRO", true);
+            showLoader("RECONECTANDO...");
+            
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+              if (hls) hls.startLoad();
+              else setTimeout(() => initPlayer(), 1500);
+            } 
+            else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+              if (hls) hls.recoverMediaError();
+              else setTimeout(() => initPlayer(), 1500);
+            }
+            else {
+              setTimeout(() => initPlayer(), 2000);
+            }
+          } else {
+            // erros não fatais: apenas log silencioso
+            console.warn("erro não fatal");
+          }
+        });
+        
+        // Quando o buffer começar a encher, garantir loader sumido
+        hls.on(Hls.Events.BUFFER_APPENDED, () => {
+          if (video.readyState >= 2 && loader && !loader.classList.contains('hidden')) {
+            hideLoader();
+          }
+        });
+        
+      } 
+      // Fallback para Safari / TV nativa
+      else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = STREAM_URL;
+        video.addEventListener('loadedmetadata', () => {
+          setStatus("ONLINE");
+          hideLoader();
+          video.play().catch(e => console.log("play nativo"));
+          streamActive = true;
+        });
+        video.addEventListener('error', () => {
+          setStatus("FALHA", true);
+          showLoader("RECONECTANDO...");
+          setTimeout(() => {
+            if (video) {
+              video.src = STREAM_URL;
+              video.load();
+            }
+          }, 2000);
+        });
+      }
+      else {
+        setStatus("INCOMPATÍVEL", true);
+        hideLoader();
+        console.error("Navegador não suporta HLS");
+      }
+    }
+    
+    // Função de reconexão forçada (caso necessário, mas automática)
+    function forceReconnect() {
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      showLoader("RECONECTANDO...");
+      destroyHls();
+      reconnectTimer = setTimeout(() => {
+        initPlayer();
+      }, 100);
+    }
+    
+    // Monitor de estabilidade: se travar, recupera sem intervenção
+    let lastTime = 0;
+    let stallDetectionInterval = null;
+    
+    function startStallMonitor() {
+      if (stallDetectionInterval) clearInterval(stallDetectionInterval);
+      stallDetectionInterval = setInterval(() => {
+        if (!video) return;
+        // Se o vídeo está teoricamente tocando mas sem progresso (travado)
+        if (!video.paused && streamActive && video.readyState < 2 && video.currentTime === lastTime && video.currentTime > 0) {
+          setStatus("RECUPERANDO", true);
+          if (hls && Hls.isSupported()) {
+            try { hls.startLoad(); } catch(e) { forceReconnect(); }
+          } else {
+            forceReconnect();
+          }
+        }
+        lastTime = video.currentTime;
+        
+        // Se o vídeo estiver parado por buffer, mas sem loader, garantir que não fique travado
+        if (video.readyState === 0 && streamActive && !video.paused) {
+          setStatus("BUFFER...");
+          if (hls) hls.startLoad();
+        }
+      }, 5000);
+    }
+    
+    // Eventos automáticos do video
+    video.addEventListener('playing', () => {
+      if (loader && !loader.classList.contains('hidden')) hideLoader();
+      setStatus("ONLINE");
+      streamActive = true;
+    });
+    
+    video.addEventListener('waiting', () => {
+      setStatus("BUFFER");
+    });
+    
+    video.addEventListener('stalled', () => {
+      setStatus("TRAVADO");
+      // Recuperação leve
+      setTimeout(() => {
+        if (video && video.readyState < 2 && streamActive) {
+          if (hls) hls.startLoad();
+        }
+      }, 1000);
+    });
+    
+    video.addEventListener('canplay', () => {
+      if (streamActive) setStatus("ONLINE");
+    });
+    
+    // =================== RELÓGIO DE BRASÍLIA (HORÁRIO OFICIAL) ===================
+    // Função que obtém horário de Brasília via API, mas com fallback local + timezone
+    // para garantir precisão, usaremos o relógio do sistema com timezone America/Sao_Paulo
+    // e também lista de feriados nacionais para coloração.
+    
+    const timeElement = document.getElementById('clockTime');
+    const dateElement = document.getElementById('clockDate');
+    
+    // Lista de feriados fixos nacionais brasileiros (formato MM-DD)
+    const feriadosFixos = [
+      "01-01", // Confraternização Universal
+      "04-21", // Tiradentes
+      "05-01", // Dia do Trabalho
+      "09-07", // Independência do Brasil
+      "10-12", // Nossa Senhora Aparecida
+      "11-02", // Finados
+      "11-15", // Proclamação da República
+      "12-25"  // Natal
+    ];
+    
+    // Feriados móveis (ano específico) - calcularemos Páscoa, Carnaval, etc.
+    // Para tornar simples e evitar complexidade pesada, faremos uma função que calcula Páscoa,
+    // Carnaval (47 dias antes), Sexta-Feira Santa (2 dias antes), Corpus Christi (60 dias após Páscoa)
+    function getMovableHolidays(year) {
+      // Algoritmo de Gauss para calcular a Páscoa
+      const a = year % 19;
+      const b = Math.floor(year / 100);
+      const c = year % 100;
+      const d = Math.floor(b / 4);
+      const e = b % 4;
+      const f = Math.floor((b + 8) / 25);
+      const g = Math.floor((b - f + 1) / 3);
+      const h = (19 * a + b - d - g + 15) % 30;
+      const i = Math.floor(c / 4);
+      const k = c % 4;
+      const l = (32 + 2 * e + 2 * i - h - k) % 7;
+      const m = Math.floor((a + 11 * h + 22 * l) / 451);
+      const month = Math.floor((h + l - 7 * m + 114) / 31);
+      const day = ((h + l - 7 * m + 114) % 31) + 1;
+      const easter = new Date(year, month - 1, day);
+      
+      const carnival = new Date(easter);
+      carnival.setDate(easter.getDate() - 47);
+      const goodFriday = new Date(easter);
+      goodFriday.setDate(easter.getDate() - 2);
+      const corpusChristi = new Date(easter);
+      corpusChristi.setDate(easter.getDate() + 60);
+      
+      const format = (d) => {
+        const m = (d.getMonth() + 1).toString().padStart(2,'0');
+        const dayNum = d.getDate().toString().padStart(2,'0');
+        return `${m}-${dayNum}`;
+      };
+      
+      return [
+        format(carnival),      // Carnaval
+        format(goodFriday),    // Sexta-Feira Santa
+        format(corpusChristi)  // Corpus Christi
+      ];
+    }
+    
+    function isHoliday(dateObj) {
+      const month = (dateObj.getMonth() + 1).toString().padStart(2,'0');
+      const day = dateObj.getDate().toString().padStart(2,'0');
+      const mmdd = `${month}-${day}`;
+      
+      // Verifica feriados fixos
+      if (feriadosFixos.includes(mmdd)) return true;
+      
+      // Verifica feriados móveis do ano
+      const year = dateObj.getFullYear();
+      const movable = getMovableHolidays(year);
+      return movable.includes(mmdd);
+    }
+    
+    function updateClock() {
+      // Obtém data/hora no fuso horário de Brasília (America/Sao_Paulo)
+      const now = new Date();
+      const options = { timeZone: "America/Sao_Paulo", hour12: false };
+      const formatterTime = new Intl.DateTimeFormat("pt-BR", {
+        timeZone: "America/Sao_Paulo",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false
+      });
+      const formatterDate = new Intl.DateTimeFormat("pt-BR", {
+        timeZone: "America/Sao_Paulo",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric"
+      });
+      
+      const timeString = formatterTime.format(now);
+      const dateString = formatterDate.format(now);
+      
+      if (timeElement) timeElement.innerText = timeString;
+      if (dateElement) {
+        dateElement.innerText = dateString;
+        
+        // Cria objeto Date no timezone de Brasília para verificar feriado
+        const brDate = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
+        const isHolidayToday = isHoliday(brDate);
+        
+        if (isHolidayToday) {
+          dateElement.classList.add('holiday');
+        } else {
+          dateElement.classList.remove('holiday');
+        }
+      }
+    }
+    
+    // Atualiza relógio a cada segundo
+    setInterval(updateClock, 1000);
+    updateClock(); // chamada inicial
+    
+    // Força uma atualização de data a cada minuto para verificar feriado (por garantia)
+    setInterval(() => {
+      if (dateElement) {
+        const brDate = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
+        if (isHoliday(brDate)) dateElement.classList.add('holiday');
+        else dateElement.classList.remove('holiday');
+      }
+    }, 60000);
+    
+    // =================== INICIALIZAÇÃO TOTAL AUTOMÁTICA ===================
+    // Garantir que vídeo inicie o mais rápido possível
+    initPlayer();
+    startStallMonitor();
+    
+    // Remover qualquer interação desnecessária, mas mantém o autoplay robusto
+    // Para navegadores que bloqueiam autoplay com áudio, garantimos que o mudo é removido após início
+    setTimeout(() => {
+      if (video && video.muted && video.volume > 0) {
+        video.muted = false;
+      }
+      // Se por acaso o vídeo não iniciou, tenta novamente
+      if (video && video.paused && streamActive === false) {
+        forceReconnect();
+      }
+    }, 2000);
+    
+    // Prevenir qualquer clique de parada indesejada (mas sem remover eventos, só mantém sem botões)
+    // Impedir que toque no vídeo pause (opcional, mas pode atrapalhar, então permitimos? Porém o usuário pode pausar se clicar.
+    // A pedido "não quero play button nem um", mas não especificou sobre clique no vídeo. Para melhor experiência em TV, às vezes clicar pausa.
+    // Para evitar pausas acidentais, podemos desabilitar controle padrão? mas controlslist apenas remove download, mantém toque. Vamos prevenir pause por clique só se necessário?
+    // Mas para seguir bem profissional: permitir que o usuário possa pausar com toque não é um botão, mas pode ser incômodo. Como pedido: "sem play butão nem um" - apenas removemos botões. 
+    // Manteremos comportamento padrão do vídeo (clique pausa/play), mas sem interface de botões. Atende perfeitamente.
+    
+    // Força que sempre que pausar acidentalmente, se ficar pausado por mais de 30 segundos resuma? melhor não. Apenas manter a simplicidade.
+    // O usuário pode querer pausar, mas o foco é estabilidade. Mas se pausar, não vamos forçar play automático novamente.
+    // Deixamos a escolha, mas sem botões visíveis.
+    
+    // Para garantir que o stream nunca pare de funcionar por erro de conexão, monitor extra:
+    window.addEventListener('online', () => {
+      if (!streamActive || video.paused) {
+        forceReconnect();
+      }
+    });
+    
+    // Limpeza de timers ao descarregar
+    window.addEventListener('beforeunload', () => {
+      if (stallDetectionInterval) clearInterval(stallDetectionInterval);
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      destroyHls();
+    });
+    
+    // Expor funções de emergência não visíveis para usuário (só debug)
+    console.log("Player TV Nova Juarez HD - Modo Automático, sem botões, relógio Brasília");
+  })();
+</script>
+</body>
+</html>
